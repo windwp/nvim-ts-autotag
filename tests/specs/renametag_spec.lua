@@ -17,7 +17,7 @@ local data = {
         linenr = 10,
         key = [[ciwlala]],
         before = [[<di|v class="lla"> dsadsa </div> ]],
-        after = [[<lala| class="lla"> dsadsa </lala|> ]],
+        after = [[<lala| class="lla"> dsadsa </lala> ]],
     },
     {
         name = "html rename close tag with attr",
@@ -26,7 +26,7 @@ local data = {
         linenr = 10,
         key = [[ciwlala]],
         before = [[<div class="lla"> dsadsa </di|v> ]],
-        after = [[<lala class="lla"> dsadsa </lal|a> ]],
+        after = [[<lala class="lla"> dsadsa </lala|> ]],
     },
     {
         name = "html not rename close tag on char <",
@@ -100,7 +100,7 @@ local data = {
         linenr = 12,
         key = [[ciwlala]],
         before = [[<div class="lla"> dsadsa </di|v> ]],
-        after = [[<lala class="lla"> dsadsa </lal|a>  ]],
+        after = [[<lala class="lla"> dsadsa </lala|>  ]],
     },
     {
         name = "17 typescriptreact nested indentifer ",
@@ -163,7 +163,7 @@ local data = {
         linenr = 12,
         key = [[ciwlala]],
         before = [[<div class="lla"> dsadsa </di|v> ]],
-        after = [[<lala class="lla"> dsadsa </lal|a> ]],
+        after = [[<lala class="lla"> dsadsa </lala|> ]],
     },
     {
         name = "24 test check rename same with parent",
@@ -248,7 +248,7 @@ local data = {
         linenr = 10,
         key = [[ciwlala]],
         before = [[<di|v class="lla"> dsadsa </div> ]],
-        after = [[<lala| class="lla"> dsadsa </lala|> ]],
+        after = [[<lala| class="lla"> dsadsa </lala> ]],
     },
     {
         name = "eruby rename close tag with attr",
@@ -257,7 +257,7 @@ local data = {
         linenr = 10,
         key = [[ciwlala]],
         before = [[<div class="lla"> dsadsa </di|v> ]],
-        after = [[<lala class="lla"> dsadsa </lal|a> ]],
+        after = [[<lala class="lla"> dsadsa </lala|> ]],
     },
     {
         name = "eruby not rename close tag on char <",
@@ -318,7 +318,7 @@ local data = {
         linenr = 10,
         key = [[ciwlala]],
         before = [[<di|v class="lla"> dsadsa </div> ]],
-        after = [[<lala| class="lla"> dsadsa </lala|> ]],
+        after = [[<lala| class="lla"> dsadsa </lala> ]],
     },
     {
         name = "templ rename close tag with attr",
@@ -327,7 +327,7 @@ local data = {
         linenr = 10,
         key = [[ciwlala]],
         before = [[<div class="lla"> dsadsa </di|v> ]],
-        after = [[<lala class="lla"> dsadsa </lal|a> ]],
+        after = [[<lala class="lla"> dsadsa </lala|> ]],
     },
     {
         name = "templ not rename close tag on char <",
