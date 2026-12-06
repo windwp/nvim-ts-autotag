@@ -61,12 +61,12 @@ local compare_text = function(linenr, text_after, name, cursor_add, end_cursor)
         if p_after then
             local row, col = utils.get_cursor()
             if end_cursor then
-                assert.are.same(row, linenr + i - 2, "\n\n cursor row error: " .. name .. "\n")
+                assert.are.same(row + 1, linenr + i - 1, "\n\n cursor row error: " .. name .. "\n")
                 assert.are.same(col + 1, end_cursor, "\n\n end cursor column error : " .. name .. "\n")
             else
-                assert.are.same(row, linenr + i - 2, "\n\n cursor row error: " .. name .. "\n")
+                assert.are.same(row + 1, linenr + i - 1, "\n\n cursor row error: " .. name .. "\n")
                 p_after = p_after + cursor_add
-                assert.are.same(col, math.max(p_after - 2, 0), "\n\n cursor column error : " .. name .. "\n")
+                assert.are.same(col + 1, p_after - 1, "\n\n cursor column error : " .. name .. "\n")
             end
         end
     end
@@ -115,6 +115,8 @@ M.Test_withfile = function(test_data, cb)
                     vim.bo.filetype = value.filetype
                 end
             end
+            -- prevent auto indentation from triggering when `>` is pressed
+            vim.opt_local.indentkeys:remove("<>>")
             vim.api.nvim_buf_set_lines(0, value.linenr - 1, value.linenr + #text_before, false, text_before)
             vim.api.nvim_win_set_cursor(0, { pos_before.linenr, pos_before.colnr - 1 })
             log.debug("insert:" .. value.key)
