@@ -264,6 +264,15 @@ local data = {
         before = [[type Foo = Bar<| ]],
         after = [[type Foo = Bar<>]],
     },
+    {
+        name = "29 html close tag after filetype change",
+        prev_filetype = "templ",
+        filetype = "html",
+        linenr = 1,
+        key = [[>]],
+        before = [[<div| ]],
+        after = [[<div>|</div>]],
+    },
 }
 
 local autotag = require("nvim-ts-autotag")

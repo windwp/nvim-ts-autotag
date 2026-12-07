@@ -22,6 +22,7 @@ M.is_supported = function(lang)
 end
 
 local buffer_tag = {}
+local buffer_filetype = {}
 local autocmd = {}
 
 local setup_ts_tag = function()
@@ -450,10 +451,23 @@ M.rename_tag = function()
     end
 end
 
+local keymap_desc = "nvim-ts-autotag"
+
+local function del_keymap(bufnr, lhs)
+    for _, map in ipairs(vim.api.nvim_buf_get_keymap(bufnr, "i")) do
+        if map.lhs == lhs and map.desc == keymap_desc then
+            vim.keymap.del("i", lhs, { buffer = bufnr })
+        end
+    end
+end
+
 M.attach = function(bufnr)
     bufnr = bufnr or vim.api.nvim_get_current_buf()
     if buffer_tag[bufnr] then
-        return
+        if buffer_filetype[bufnr] == vim.bo[bufnr].filetype then
+            return
+        end
+        M.detach(bufnr)
     end
     ---@diagnostic disable-next-line: invisible
     if not Setup.did_setup() then
@@ -468,6 +482,7 @@ M.attach = function(bufnr)
 
     if TagConfigs:get(vim.bo.filetype) ~= nil then
         setup_ts_tag()
+        buffer_filetype[bufnr] = vim.bo.filetype
         local group = vim.api.nvim_create_augroup("nvim-ts-autotag-" .. bufnr, { clear = true })
         if Setup.get_opts(vim.bo.filetype).enable_close then
             vim.keymap.set("i", ">", function()
@@ -479,6 +494,7 @@ M.attach = function(bufnr)
                 noremap = true,
                 silent = true,
                 buffer = bufnr,
+                desc = keymap_desc,
             })
         end
         if Setup.get_opts(vim.bo.filetype).enable_close_on_slash then
@@ -495,6 +511,7 @@ M.attach = function(bufnr)
                 noremap = true,
                 silent = true,
                 buffer = bufnr,
+                desc = keymap_desc,
             })
         end
         if Setup.get_opts(vim.bo.filetype).enable_rename then
@@ -510,8 +527,9 @@ end
 M.detach = function(bufnr)
     bufnr = tonumber(bufnr) or vim.api.nvim_get_current_buf()
     buffer_tag[bufnr] = nil
-    pcall(vim.keymap.del, "i", ">", { buffer = bufnr })
-    pcall(vim.keymap.del, "i", "/", { buffer = bufnr })
+    buffer_filetype[bufnr] = nil
+    pcall(del_keymap, bufnr, ">")
+    pcall(del_keymap, bufnr, "/")
     if autocmd[bufnr] then
         pcall(vim.api.nvim_del_autocmd, autocmd[bufnr])
         autocmd[bufnr] = nil
