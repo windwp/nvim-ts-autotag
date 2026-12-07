@@ -199,6 +199,24 @@ local data = {
         before = [[<div class="aa|"> </div>  ]],
         after = [[<div class="aa/|"> </div>  ]],
     },
+    {
+        name = "23 html close tag with a unicode name after inputting /",
+        filepath = "./sample/index.html",
+        filetype = "html",
+        linenr = 12,
+        key = [[/]],
+        before = [[<привіт><| ]],
+        after = [[<привіт></привіт>|]],
+    },
+    {
+        name = "24 typescriptreact close tag with a unicode name after inputting /",
+        filepath = "./sample/index.tsx",
+        filetype = "typescriptreact",
+        linenr = 11,
+        key = [[/]],
+        before = [[<Привіт><| ]],
+        after = [[<Привіт></Привіт>|]],
+    },
 }
 
 local autotag = require("nvim-ts-autotag")

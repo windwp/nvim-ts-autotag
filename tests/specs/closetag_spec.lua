@@ -264,6 +264,24 @@ local data = {
         before = [[type Foo = Bar<| ]],
         after = [[type Foo = Bar<>]],
     },
+    {
+        name = "29 html close tag with a unicode name",
+        filepath = "./sample/index.html",
+        filetype = "html",
+        linenr = 12,
+        key = [[>]],
+        before = [[<привіт| ]],
+        after = [[<привіт>|</привіт>]],
+    },
+    {
+        name = "30 typescriptreact close tag with a unicode name",
+        filepath = "./sample/index.tsx",
+        filetype = "typescriptreact",
+        linenr = 11,
+        key = [[>]],
+        before = [[<Привіт| ]],
+        after = [[<Привіт>|</Привіт>]],
+    },
 }
 
 local autotag = require("nvim-ts-autotag")

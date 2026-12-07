@@ -249,14 +249,20 @@ local function check_close_tag(close_slash_tag)
     return false
 end
 
-local function insert_after_cursor(text)
-    local row, col = utils.get_cursor()
-    vim.api.nvim_buf_set_text(0, row, col, row, col, { text })
-end
-
 local function is_cursor_after(regex, offset)
     local col = vim.fn.col(".") + offset
     return col > 0 and vim.api.nvim_get_current_line():match("^" .. regex, col) ~= nil
+end
+
+local function move_cursor_left(n)
+    return string.rep(vim.api.nvim_replace_termcodes("<C-G>U<Left>", true, true, true), n)
+end
+
+local function feedkeys(text)
+    -- The last parameter, `escape_ks`, needs to be true, otherwise some Unicode
+    -- characters won't be inserted correctly (those that when encoded in UTF-8,
+    -- end with the byte 0x80).
+    vim.api.nvim_feedkeys(text, "ni", true)
 end
 
 M.close_tag = function()
@@ -267,11 +273,13 @@ M.close_tag = function()
     buf_parser:parse(true)
     local result, tag_name = check_close_tag()
     if result == true and tag_name ~= nil then
-        insert_after_cursor("</" .. tag_name .. ">")
+        local closing_tag = "</" .. tag_name .. ">"
+        local columns = vim.fn.strchars(closing_tag, true)
+        feedkeys(closing_tag .. move_cursor_left(columns))
     elseif is_cursor_after("<>", -2) and utils.is_react_file() then
         local node = utils.get_node_at_cursor(-1)
         if node and node:type() == "jsx_opening_element" then
-            insert_after_cursor("</>")
+            feedkeys("</>" .. move_cursor_left(3))
         end
     end
 end
@@ -285,8 +293,7 @@ M.close_slash_tag = function()
         buf_parser:parse(true)
         local result, tag_name = check_close_tag(true)
         if result == true and tag_name ~= nil then
-            insert_after_cursor(tag_name .. ">")
-            vim.fn.cursor(0, vim.fn.col(".") + #tag_name + 1)
+            feedkeys(tag_name .. ">")
         end
     end
 end
