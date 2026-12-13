@@ -35,22 +35,6 @@ function M.is_react_file()
     return false
 end
 
----@return boolean
-function M.is_react_fragment()
-    local node = vim.treesitter.get_node()
-
-    -- Bail out if the treesitter doesn't recognize `<>` as jsx_opening_element
-    if not node or node:type() ~= "jsx_opening_element" then
-        return false
-    end
-
-    local line = vim.fn.getline(".")
-    local col = vim.fn.col(".") - 2
-    local strpart = vim.fn.strpart(line, col)
-    local char_at_cursor = vim.fn.strcharpart(strpart, 0, 1) ---@type string
-    return char_at_cursor == "<"
-end
-
 ---@param node TSNode
 ---@param query string
 ---@return boolean
@@ -117,8 +101,9 @@ M.verify_node = function(node, node_tag)
     end
     return false
 end
-M.get_cursor = function(bufnr)
-    local row, col = unpack(vim.api.nvim_win_get_cursor(bufnr or 0))
+
+M.get_cursor = function(winnr)
+    local row, col = unpack(vim.api.nvim_win_get_cursor(winnr or 0))
     return row - 1, col
 end
 
@@ -142,12 +127,13 @@ end
 
 -- Credit to `nvim-treesitter`, where this was adapted from
 --- Get the current TSNode at the cursor
+---@param column_offset integer
 ---@param winnr integer?
 ---@return TSNode?
-M.get_node_at_cursor = function(winnr)
+M.get_node_at_cursor = function(column_offset, winnr)
     winnr = winnr or 0
-    local row, col = unpack(vim.api.nvim_win_get_cursor(winnr))
-    row = row - 1
+    local row, col = M.get_cursor(winnr)
+    col = col + column_offset
     local buf = vim.api.nvim_win_get_buf(winnr)
     local ok, root_lang_tree = pcall(vim.treesitter.get_parser, buf)
     if not ok or not root_lang_tree then
