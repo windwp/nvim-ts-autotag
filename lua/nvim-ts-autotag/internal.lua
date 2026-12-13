@@ -284,9 +284,7 @@ local function replace_text_node(node, tag_name)
     end
     local start_row, start_col, end_row, end_col = node:range()
     if start_row == end_row then
-        local line = vim.fn.getline(start_row + 1)
-        local newline = line:sub(0, start_col) .. tag_name .. line:sub(end_col + 1, string.len(line))
-        vim.api.nvim_buf_set_lines(0, start_row, start_row + 1, true, { newline })
+        vim.api.nvim_buf_set_text(0, start_row, start_col, end_row, end_col, { tag_name })
     end
 end
 
