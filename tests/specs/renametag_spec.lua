@@ -351,6 +351,15 @@ local data = {
         },
         after = [[<lala class="lla" ]],
     },
+    {
+        name = "html rename open tag after filetype change",
+        prev_filetype = "templ",
+        filetype = "html",
+        linenr = 1,
+        key = [[ciwlala]],
+        before = [[<di|v> dsadsa </div> ]],
+        after = [[<lala|> dsadsa </lala> ]],
+    },
 }
 
 local autotag = require("nvim-ts-autotag")

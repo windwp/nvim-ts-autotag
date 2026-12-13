@@ -111,6 +111,9 @@ M.Test_withfile = function(test_data, cb)
                 vim.cmd(":e")
             else
                 vim.cmd(":new")
+                if value.prev_filetype then
+                    vim.bo.filetype = value.prev_filetype
+                end
                 if value.filetype then
                     vim.bo.filetype = value.filetype
                 end
