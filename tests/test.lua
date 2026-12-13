@@ -1,7 +1,7 @@
 require("tests.minimal_init")
 
 ---@type string
-local test_file = vim.v.argv[#vim.v.argv]
+local test_file = arg[1] or ""
 if test_file == "" or not test_file:find("tests/specs/", nil, true) then
     test_file = "tests/specs"
 end
