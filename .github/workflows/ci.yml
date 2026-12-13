@@ -4,40 +4,39 @@ on: [push, pull_request]
 
 jobs:
   x64-ubuntu:
-    name: X64-ubuntu
+    name: Neovim ${{ matrix.nvim }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-24.04
-            url: https://github.com/neovim/neovim/releases/download/v0.10.0/nvim-linux64.tar.gz
-            manager: sudo apt-get
-            packages: -y fd-find tree-sitter-cli
-          - os: ubuntu-24.04
-            url: https://github.com/neovim/neovim/releases/download/v0.9.5/nvim-linux64.tar.gz
-            manager: sudo apt-get
-            packages: -y fd-find tree-sitter-cli
+          - nvim: v0.9.5
+            archive: nvim-linux64
+          - nvim: v0.10.0
+            archive: nvim-linux64
+          - nvim: v0.12.6
+            archive: nvim-linux-x86_64
+            tree_sitter: v0.27.1
+          - nvim: v0.13.0
+            archive: nvim-linux-x86_64
+            tree_sitter: v0.27.1
+          - nvim: nightly
+            archive: nvim-linux-x86_64
+            tree_sitter: v0.27.1
     steps:
-      - uses: actions/checkout@v3
-      - run: date +%F > todays-date
-      - name: Restore cache for today's nightly.
-        uses: actions/cache@v3
-        with:
-          path: _neovim
-          key: ${{ runner.os }}-${{ matrix.url }}-${{ hashFiles('todays-date') }}
-
-      - name: Prepare
+      - uses: actions/checkout@v6
+      - name: Install Neovim
         run: |
-          ${{ matrix.manager }} update
-          ${{ matrix.manager }} install ${{ matrix.packages }}
-          test -d _neovim || {
-            mkdir -p _neovim
-            curl -sL ${{ matrix.url }} | tar xzf - --strip-components=1 -C "${PWD}/_neovim"
-          }
-
+          curl -fsSL --retry 3 "https://github.com/neovim/neovim/releases/download/${{ matrix.nvim }}/${{ matrix.archive }}.tar.gz" -o nvim.tar.gz
+          tar xzf nvim.tar.gz
+          echo "$PWD/${{ matrix.archive }}/bin" >> "$GITHUB_PATH"
+      - name: Install Tree-sitter CLI
+        if: matrix.tree_sitter
+        run: |
+          curl -fsSL --retry 3 "https://github.com/tree-sitter/tree-sitter/releases/download/${{ matrix.tree_sitter }}/tree-sitter-linux-x64.gz" -o tree-sitter.gz
+          gunzip tree-sitter.gz
+          chmod +x tree-sitter
+          mv tree-sitter "${{ matrix.archive }}/bin/"
       - name: Run tests
-        run: |
-          export PATH="${PWD}/_neovim/bin:${PATH}"
-          export VIMRUNTIME="${PWD}/_neovim/share/nvim/runtime"
-          make test
+        run: make test
