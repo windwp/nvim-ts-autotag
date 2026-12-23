@@ -99,7 +99,7 @@ local function setup_tag_configs()
         skip_tag_pattern = { "element_node_end", "attribute_node", "concat_statement" },
     })
     TagConfigs:add(glimmer_cfg)
-    TagConfigs:add(glimmer_cfg:extend('typescript.glimmer', {
+    TagConfigs:add(glimmer_cfg:extend("typescript.glimmer", {
         start_tag_pattern = { "glimmer_opening_tag" },
         start_name_tag_pattern = { "glimmer_template_tag_name" },
         end_tag_pattern = { "glimmer_closing_tag" },
@@ -181,6 +181,9 @@ local Setup = {
         ["hbs"] = "glimmer",
         ["rust"] = "rust",
         ["ocaml.mlx"] = "ocaml.mlx",
+        ["svg"] = "xml",
+        ["xslt"] = "xml",
+        ["xsd"] = "xml",
     },
     per_filetype = {},
 }
