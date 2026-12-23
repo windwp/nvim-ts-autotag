@@ -442,8 +442,8 @@ local function rename_end_tag()
 end
 
 M.rename_tag = function()
-    -- only rename when last character is a word
-    if is_cursor_after("%w", -1) then
+    -- only rename if the last typed character was a word char
+    if is_cursor_after("%w", 0) then
         local ok, parser = pcall(vim.treesitter.get_parser)
         if not ok or not parser then
             return
