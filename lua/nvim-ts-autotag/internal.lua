@@ -22,6 +22,7 @@ M.is_supported = function(lang)
 end
 
 local buffer_tag = {}
+local buffer_filetype = {}
 local autocmd = {}
 
 local setup_ts_tag = function()
@@ -304,9 +305,7 @@ local function replace_text_node(node, tag_name)
     end
     local start_row, start_col, end_row, end_col = node:range()
     if start_row == end_row then
-        local line = vim.fn.getline(start_row + 1)
-        local newline = line:sub(0, start_col) .. tag_name .. line:sub(end_col + 1, string.len(line))
-        vim.api.nvim_buf_set_lines(0, start_row, start_row + 1, true, { newline })
+        vim.api.nvim_buf_set_text(0, start_row, start_col, end_row, end_col, { tag_name })
     end
 end
 
@@ -455,6 +454,16 @@ M.rename_tag = function()
     end
 end
 
+local keymap_desc = "nvim-ts-autotag"
+
+local function del_keymap(bufnr, lhs)
+    for _, map in ipairs(vim.api.nvim_buf_get_keymap(bufnr, "i")) do
+        if map.lhs == lhs and map.desc == keymap_desc then
+            vim.keymap.del("i", lhs, { buffer = bufnr })
+        end
+    end
+end
+
 local function plug(name)
     return "<Plug>nvim-ts-autotag." .. name
 end
@@ -462,7 +471,10 @@ end
 M.attach = function(bufnr)
     bufnr = bufnr or vim.api.nvim_get_current_buf()
     if buffer_tag[bufnr] then
-        return
+        if buffer_filetype[bufnr] == vim.bo[bufnr].filetype then
+            return
+        end
+        M.detach(bufnr)
     end
     ---@diagnostic disable-next-line: invisible
     if not Setup.did_setup() then
@@ -477,14 +489,16 @@ M.attach = function(bufnr)
 
     if TagConfigs:get(vim.bo.filetype) ~= nil then
         setup_ts_tag()
+        buffer_filetype[bufnr] = vim.bo.filetype
         local group = vim.api.nvim_create_augroup("nvim-ts-autotag-" .. bufnr, { clear = true })
+        local keymap_opts = { buffer = bufnr, silent = true, desc = keymap_desc }
         if Setup.get_opts(vim.bo.filetype).enable_close then
-            vim.keymap.set("i", plug("close_tag"), M.close_tag, { buffer = bufnr, silent = true })
-            vim.keymap.set("i", ">", ">" .. plug("close_tag"), { buffer = bufnr, silent = true })
+            vim.keymap.set("i", plug("close_tag"), M.close_tag, keymap_opts)
+            vim.keymap.set("i", ">", ">" .. plug("close_tag"), keymap_opts)
         end
         if Setup.get_opts(vim.bo.filetype).enable_close_on_slash then
-            vim.keymap.set("i", plug("close_slash_tag"), M.close_slash_tag, { buffer = bufnr, silent = true })
-            vim.keymap.set("i", "/", "/" .. plug("close_slash_tag"), { buffer = bufnr, silent = true })
+            vim.keymap.set("i", plug("close_slash_tag"), M.close_slash_tag, keymap_opts)
+            vim.keymap.set("i", "/", "/" .. plug("close_slash_tag"), keymap_opts)
         end
         if Setup.get_opts(vim.bo.filetype).enable_rename then
             autocmd[bufnr] = vim.api.nvim_create_autocmd("InsertLeave", {
@@ -499,8 +513,9 @@ end
 M.detach = function(bufnr)
     bufnr = tonumber(bufnr) or vim.api.nvim_get_current_buf()
     buffer_tag[bufnr] = nil
+    buffer_filetype[bufnr] = nil
     for _, rhs in ipairs({ ">", plug("close_tag"), "/", plug("close_slash_tag") }) do
-        pcall(vim.keymap.del, "i", rhs, { buffer = bufnr })
+        pcall(del_keymap, bufnr, rhs)
     end
     if autocmd[bufnr] then
         pcall(vim.api.nvim_del_autocmd, autocmd[bufnr])

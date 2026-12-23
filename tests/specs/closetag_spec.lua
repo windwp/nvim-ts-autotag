@@ -265,7 +265,16 @@ local data = {
         after = [[type Foo = Bar<>]],
     },
     {
-        name = "29 html close tag with a unicode name",
+        name = "29 html close tag after filetype change",
+        prev_filetype = "templ",
+        filetype = "html",
+        linenr = 1,
+        key = [[>]],
+        before = [[<div| ]],
+        after = [[<div>|</div>]],
+    },
+    {
+        name = "30 html close tag with a unicode name",
         filepath = "./sample/index.html",
         filetype = "html",
         linenr = 12,
@@ -274,7 +283,7 @@ local data = {
         after = [[<привіт>|</привіт>]],
     },
     {
-        name = "30 typescriptreact close tag with a unicode name",
+        name = "31 typescriptreact close tag with a unicode name",
         filepath = "./sample/index.tsx",
         filetype = "typescriptreact",
         linenr = 11,
