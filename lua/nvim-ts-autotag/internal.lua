@@ -266,7 +266,14 @@ local function feedkeys(text)
     vim.api.nvim_feedkeys(text, "ni", true)
 end
 
+local function in_replace_mode()
+    return vim.api.nvim_get_mode().mode:sub(1, 1) == "R"
+end
+
 M.close_tag = function()
+    if in_replace_mode() then
+        return
+    end
     local ok, buf_parser = pcall(vim.treesitter.get_parser)
     if not ok or not buf_parser then
         return
@@ -286,7 +293,7 @@ M.close_tag = function()
 end
 
 M.close_slash_tag = function()
-    if is_cursor_after("</", -2) then
+    if not in_replace_mode() and is_cursor_after("</", -2) then
         local ok, buf_parser = pcall(vim.treesitter.get_parser)
         if not ok or not buf_parser then
             return

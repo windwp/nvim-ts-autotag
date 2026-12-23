@@ -291,6 +291,26 @@ local data = {
         before = [[<Привіт| ]],
         after = [[<Привіт>|</Привіт>]],
     },
+    {
+        name = "32 html is disabled in replace mode",
+        filepath = "./sample/index.html",
+        filetype = "html",
+        linenr = 12,
+        not_replace_term_code = false,
+        key = [[<esc>R>]],
+        before = [[<div>|existing text]],
+        after = [[<div>|existing text]],
+    },
+    {
+        name = "32 html is disabled in virtual replace mode",
+        filepath = "./sample/index.html",
+        filetype = "html",
+        linenr = 12,
+        not_replace_term_code = false,
+        key = [[<esc>gR>]],
+        before = [[<div>|existing text]],
+        after = [[<div>|existing text]],
+    },
 }
 
 local autotag = require("nvim-ts-autotag")
