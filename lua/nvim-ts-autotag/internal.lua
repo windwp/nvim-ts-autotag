@@ -37,7 +37,7 @@ local setup_ts_tag = function()
 end
 
 local function is_in_template_tag()
-    local cursor_node = utils.get_node_at_cursor()
+    local cursor_node = utils.get_node_at_cursor(-1)
     if not cursor_node then
         return false
     end
@@ -132,7 +132,7 @@ local function get_tag_name(node)
 end
 
 local function find_tag_node(opt)
-    local target = opt.target or utils.get_node_at_cursor()
+    local target = opt.target or utils.get_node_at_cursor(-1)
     local tag_pattern = opt.tag_pattern
     local name_tag_pattern = opt.name_tag_pattern
     local skip_tag_pattern = opt.skip_tag_pattern
@@ -208,7 +208,7 @@ local function check_close_tag(close_slash_tag)
 
     if close_slash_tag then
         -- Find start node from non closed tag
-        local current = utils.get_node_at_cursor()
+        local current = utils.get_node_at_cursor(-1)
         -- log.debug(current)
         target = find_start_tag(current)
         -- log.debug(target)
@@ -250,7 +250,38 @@ local function check_close_tag(close_slash_tag)
     return false
 end
 
+local function is_cursor_after(regex, offset)
+    local col = vim.fn.col(".") + offset
+    return col > 0 and vim.api.nvim_get_current_line():match("^" .. regex, col) ~= nil
+end
+
+local function keycode(str)
+    return vim.api.nvim_replace_termcodes(str, true, true, true)
+end
+
+local function move_cursor_left(n)
+    return string.rep(keycode("<C-G>U<Left>"), n)
+end
+
+local function feedkeys(keys)
+    if not vim.o.lazyredraw then
+        -- 'lz' is short for 'lazyredraw'
+        keys = keycode("<Cmd>set lz<CR>") .. keys .. keycode("<Cmd>set nolz<CR>")
+    end
+    -- The last parameter, `escape_ks`, needs to be true, otherwise some Unicode
+    -- characters won't be inserted correctly (those that when encoded in UTF-8,
+    -- end with the byte 0x80).
+    vim.api.nvim_feedkeys(keys, "ni", true)
+end
+
+local function in_replace_mode()
+    return vim.api.nvim_get_mode().mode:sub(1, 1) == "R"
+end
+
 M.close_tag = function()
+    if in_replace_mode() then
+        return
+    end
     local ok, buf_parser = pcall(vim.treesitter.get_parser)
     if not ok or not buf_parser then
         return
@@ -258,24 +289,28 @@ M.close_tag = function()
     buf_parser:parse(true)
     local result, tag_name = check_close_tag()
     if result == true and tag_name ~= nil then
-        vim.api.nvim_put({ string.format("</%s>", tag_name) }, "", true, false)
-        vim.cmd([[normal! F>]])
-    elseif utils.is_react_file() and utils.is_react_fragment() then
-        vim.api.nvim_put({ "</>" }, "", true, false)
-        vim.cmd([[normal! F>]])
+        local closing_tag = "</" .. tag_name .. ">"
+        local columns = vim.fn.strchars(closing_tag, true)
+        feedkeys(closing_tag .. move_cursor_left(columns))
+    elseif is_cursor_after("<>", -2) and utils.is_react_file() then
+        local node = utils.get_node_at_cursor(-1)
+        if node and node:type() == "jsx_opening_element" then
+            feedkeys("</>" .. move_cursor_left(3))
+        end
     end
 end
 
 M.close_slash_tag = function()
-    local ok, buf_parser = pcall(vim.treesitter.get_parser)
-    if not ok or not buf_parser then
-        return
-    end
-    buf_parser:parse(true)
-    local result, tag_name = check_close_tag(true)
-    if result == true and tag_name ~= nil then
-        vim.api.nvim_put({ string.format("%s>", tag_name) }, "", true, true)
-        vim.cmd([[normal! F>]])
+    if not in_replace_mode() and is_cursor_after("</", -2) then
+        local ok, buf_parser = pcall(vim.treesitter.get_parser)
+        if not ok or not buf_parser then
+            return
+        end
+        buf_parser:parse(true)
+        local result, tag_name = check_close_tag(true)
+        if result == true and tag_name ~= nil then
+            feedkeys(tag_name .. ">")
+        end
     end
 end
 
@@ -421,24 +456,9 @@ local function rename_end_tag()
     end
 end
 
-local function is_before(regex, range)
-    return function()
-        local cursor = vim.api.nvim_win_get_cursor(0)
-        local line = vim.api.nvim_get_current_line()
-        local char = line:sub(cursor[2] + range, cursor[2] + range)
-        -- only rename when last character is a word
-        if string.match(char, regex) then
-            return true
-        end
-        return false
-    end
-end
-
-local is_before_word = is_before("%w", 1)
-local is_before_arrow = is_before("<", 0)
-
 M.rename_tag = function()
-    if is_before_word() then
+    -- only rename if the last typed character was a word char
+    if is_cursor_after("%w", 0) then
         local ok, parser = pcall(vim.treesitter.get_parser)
         if not ok or not parser then
             return
@@ -451,12 +471,8 @@ end
 
 local keymap_desc = "nvim-ts-autotag"
 
-local function del_keymap(bufnr, lhs)
-    for _, map in ipairs(vim.api.nvim_buf_get_keymap(bufnr, "i")) do
-        if map.lhs == lhs and map.desc == keymap_desc then
-            vim.keymap.del("i", lhs, { buffer = bufnr })
-        end
-    end
+local function plug(name)
+    return "<Plug>nvim-ts-autotag." .. name
 end
 
 M.attach = function(bufnr)
@@ -482,36 +498,17 @@ M.attach = function(bufnr)
         setup_ts_tag()
         buffer_filetype[bufnr] = vim.bo.filetype
         local group = vim.api.nvim_create_augroup("nvim-ts-autotag-" .. bufnr, { clear = true })
+
+        local keymap_opts = { buffer = bufnr, silent = true, desc = keymap_desc }
         if Setup.get_opts(vim.bo.filetype).enable_close then
-            vim.keymap.set("i", ">", function()
-                local row, col = unpack(vim.api.nvim_win_get_cursor(0))
-                vim.api.nvim_buf_set_text(bufnr, row - 1, col, row - 1, col, { ">" })
-                M.close_tag()
-                vim.api.nvim_win_set_cursor(0, { row, col + 1 })
-            end, {
-                noremap = true,
-                silent = true,
-                buffer = bufnr,
-                desc = keymap_desc,
-            })
+            vim.keymap.set("i", plug("close_tag"), M.close_tag, keymap_opts)
+            vim.keymap.set("i", ">", ">" .. plug("close_tag"), keymap_opts)
         end
         if Setup.get_opts(vim.bo.filetype).enable_close_on_slash then
-            vim.keymap.set("i", "/", function()
-                local row, col = unpack(vim.api.nvim_win_get_cursor(0))
-                vim.api.nvim_buf_set_text(bufnr, row - 1, col, row - 1, col, { "/" })
-                if is_before_arrow() then
-                    log.debug("is_before_arrow")
-                    M.close_slash_tag()
-                end
-                local new_row, new_col = unpack(vim.api.nvim_win_get_cursor(0))
-                vim.api.nvim_win_set_cursor(0, { new_row, new_col + 1 })
-            end, {
-                noremap = true,
-                silent = true,
-                buffer = bufnr,
-                desc = keymap_desc,
-            })
+            vim.keymap.set("i", plug("close_slash_tag"), M.close_slash_tag, keymap_opts)
+            vim.keymap.set("i", "/", "/" .. plug("close_slash_tag"), keymap_opts)
         end
+
         if Setup.get_opts(vim.bo.filetype).enable_rename then
             autocmd[bufnr] = vim.api.nvim_create_autocmd("InsertLeave", {
                 group = group,
@@ -526,8 +523,19 @@ M.detach = function(bufnr)
     bufnr = tonumber(bufnr) or vim.api.nvim_get_current_buf()
     buffer_tag[bufnr] = nil
     buffer_filetype[bufnr] = nil
-    pcall(del_keymap, bufnr, ">")
-    pcall(del_keymap, bufnr, "/")
+
+    local set_of_our_mappings = {
+        [">"] = true,
+        ["/"] = true,
+        [plug("close_tag")] = true,
+        [plug("close_slash_tag")] = true,
+    }
+    for _, mapping in ipairs(vim.api.nvim_buf_get_keymap(bufnr, "i")) do
+        if set_of_our_mappings[mapping.lhs] and mapping.desc == keymap_desc then
+            vim.keymap.del("i", mapping.lhs, { buffer = bufnr })
+        end
+    end
+
     if autocmd[bufnr] then
         pcall(vim.api.nvim_del_autocmd, autocmd[bufnr])
         autocmd[bufnr] = nil

@@ -360,6 +360,15 @@ local data = {
         before = [[<di|v> dsadsa </div> ]],
         after = [[<lala|> dsadsa </lala> ]],
     },
+    {
+        name = "html rename to a single letter tag",
+        filepath = "./sample/index.html",
+        filetype = "html",
+        linenr = 10,
+        key = [[ciwp]],
+        before = [[<di|v></div>]],
+        after = [[<p|></p>]],
+    },
 }
 
 local autotag = require("nvim-ts-autotag")
