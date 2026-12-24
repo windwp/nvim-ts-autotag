@@ -255,15 +255,23 @@ local function is_cursor_after(regex, offset)
     return col > 0 and vim.api.nvim_get_current_line():match("^" .. regex, col) ~= nil
 end
 
-local function move_cursor_left(n)
-    return string.rep(vim.api.nvim_replace_termcodes("<C-G>U<Left>", true, true, true), n)
+local function keycode(str)
+    return vim.api.nvim_replace_termcodes(str, true, true, true)
 end
 
-local function feedkeys(text)
+local function move_cursor_left(n)
+    return string.rep(keycode("<C-G>U<Left>"), n)
+end
+
+local function feedkeys(keys)
+    if not vim.o.lazyredraw then
+        -- 'lz' is short for 'lazyredraw'
+        keys = keycode("<Cmd>set lz<CR>") .. keys .. keycode("<Cmd>set nolz<CR>")
+    end
     -- The last parameter, `escape_ks`, needs to be true, otherwise some Unicode
     -- characters won't be inserted correctly (those that when encoded in UTF-8,
     -- end with the byte 0x80).
-    vim.api.nvim_feedkeys(text, "ni", true)
+    vim.api.nvim_feedkeys(keys, "ni", true)
 end
 
 local function in_replace_mode()
