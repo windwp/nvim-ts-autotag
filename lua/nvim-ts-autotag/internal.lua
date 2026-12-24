@@ -471,14 +471,6 @@ end
 
 local keymap_desc = "nvim-ts-autotag"
 
-local function del_keymap(bufnr, lhs)
-    for _, map in ipairs(vim.api.nvim_buf_get_keymap(bufnr, "i")) do
-        if map.lhs == lhs and map.desc == keymap_desc then
-            vim.keymap.del("i", lhs, { buffer = bufnr })
-        end
-    end
-end
-
 local function plug(name)
     return "<Plug>nvim-ts-autotag." .. name
 end
@@ -506,6 +498,7 @@ M.attach = function(bufnr)
         setup_ts_tag()
         buffer_filetype[bufnr] = vim.bo.filetype
         local group = vim.api.nvim_create_augroup("nvim-ts-autotag-" .. bufnr, { clear = true })
+
         local keymap_opts = { buffer = bufnr, silent = true, desc = keymap_desc }
         if Setup.get_opts(vim.bo.filetype).enable_close then
             vim.keymap.set("i", plug("close_tag"), M.close_tag, keymap_opts)
@@ -515,6 +508,7 @@ M.attach = function(bufnr)
             vim.keymap.set("i", plug("close_slash_tag"), M.close_slash_tag, keymap_opts)
             vim.keymap.set("i", "/", "/" .. plug("close_slash_tag"), keymap_opts)
         end
+
         if Setup.get_opts(vim.bo.filetype).enable_rename then
             autocmd[bufnr] = vim.api.nvim_create_autocmd("InsertLeave", {
                 group = group,
@@ -529,9 +523,19 @@ M.detach = function(bufnr)
     bufnr = tonumber(bufnr) or vim.api.nvim_get_current_buf()
     buffer_tag[bufnr] = nil
     buffer_filetype[bufnr] = nil
-    for _, rhs in ipairs({ ">", plug("close_tag"), "/", plug("close_slash_tag") }) do
-        pcall(del_keymap, bufnr, rhs)
+
+    local set_of_our_mappings = {
+        [">"] = true,
+        ["/"] = true,
+        [plug("close_tag")] = true,
+        [plug("close_slash_tag")] = true,
+    }
+    for _, mapping in ipairs(vim.api.nvim_buf_get_keymap(bufnr, "i")) do
+        if set_of_our_mappings[mapping.lhs] and mapping.desc == keymap_desc then
+            vim.keymap.del("i", mapping.lhs, { buffer = bufnr })
+        end
     end
+
     if autocmd[bufnr] then
         pcall(vim.api.nvim_del_autocmd, autocmd[bufnr])
         autocmd[bufnr] = nil
