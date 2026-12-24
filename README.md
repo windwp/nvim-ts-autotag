@@ -127,6 +127,32 @@ vim.lsp.handlers['textDocument/publishDiagnostics'] = vim.lsp.with(
     }
 )
 ```
+
+### Help, the text shifts sideways after I press `>`!
+
+This happens because of the changes that were made in [#270](https://github.com/windwp/nvim-ts-autotag/pull/270). The
+keys `>` and `/` pressed in the Insert Mode are now processed by Neovim as normal characters typed into the buffer, and
+as such they trigger automatic indenting mechanisms such as `indentexpr` - which is what is causing your code to get
+shifted, and is what normally happens if you don't have this plugin installed.
+[Treesitter-based indentation](https://github.com/nvim-treesitter/nvim-treesitter#indentation) can be especially eager
+to fix the indentation of your code. If this behavior is not something you want, you can turn it off with:
+
+```lua
+vim.api.nvim_create_autocmd("FileType", {
+    pattern = { "html", "xml", --[[ ...other file types ]] },
+    callback = function()
+        -- Disable auto-indentation on `>`:
+        vim.opt_local.indentkeys:remove("<>>")
+        -- Or, alternatively, to disable it on more characters:
+        vim.opt_local.indentkeys:remove({ "<>>", "<<>", "/" })
+    end,
+})
+```
+
+The option [`'indentkeys'`](https://neovim.io/doc/user/options/#'indentkeys') controls which characters typed in the
+Insert mode should trigger auto-indentation, and `<<>` and `<>>` are escaped versions of `<` and `>` respectively (see
+[`:help indentkeys-format`](https://neovim.io/doc/user/indent/#indentkeys-format) for more info).
+
 ## Contributors
 Thank [@PriceHiller](https://github.com/PriceHiller) for his work on this plugin.
 
