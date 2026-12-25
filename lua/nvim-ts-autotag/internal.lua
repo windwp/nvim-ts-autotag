@@ -198,6 +198,183 @@ local function find_start_tag(current)
     return target
 end
 
+-- These elements never have an end tag
+local void_elements = {
+    "area",
+    "base",
+    "br",
+    "col",
+    "embed",
+    "hr",
+    "img",
+    "input",
+    "link",
+    "meta",
+    "param",
+    "source",
+    "track",
+    "wbr",
+}
+
+---@param name string
+---@return boolean
+local function is_void_element(name)
+    -- `<BR>` is one, but `<Link>` is a component
+    return is_in_table(void_elements, name == name:upper() and name:lower() or name)
+end
+
+---@class nvim-ts-autotag.Tag
+---@field name string
+---@field name_node TSNode?
+---@field is_start boolean
+---@field is_void boolean
+---@field pos integer[] Row and column
+
+---The parsers of HTML and the languages based on it only pair tags with the same name, so while one
+---of the names is changed or an end tag is missing, the tree can't tell which tags belong together.
+---@param ts_tag nvim-ts-autotag.FiletypeConfig.patterns
+---@return boolean
+local function is_paired_by_name(ts_tag)
+    return is_in_table(ts_tag.close_tag_pattern, "erroneous_end_tag")
+end
+
+---Get all start and end tags of the tree at the cursor in the order of the text
+---@param ts_tag nvim-ts-autotag.FiletypeConfig.patterns
+---@return nvim-ts-autotag.Tag[]
+local function get_tags(ts_tag)
+    local tags = {}
+    local kinds = {
+        { ts_tag.start_tag_pattern, ts_tag.start_name_tag_pattern, true },
+        { ts_tag.end_tag_pattern, ts_tag.end_name_tag_pattern, false },
+        { ts_tag.close_tag_pattern, ts_tag.close_name_tag_pattern, false },
+    }
+
+    local function visit(node)
+        local node_type = node:type()
+        for _, kind in ipairs(kinds) do
+            if is_in_table(kind[1], node_type) then
+                local name_node = find_child_match({ target = node, pattern = kind[2] })
+                local text = name_node and vim.treesitter.get_node_text(name_node, 0)
+                local name = text and text:match("^[^%s<]+")
+                if name then
+                    table.insert(tags, {
+                        name = name,
+                        -- With template code right after the name, the node can include it
+                        name_node = text == name and name_node or nil,
+                        is_start = kind[3],
+                        -- XML has no such elements
+                        is_void = node_type ~= "STag" and is_void_element(name),
+                        pos = { node:start() },
+                    })
+                end
+                return
+            end
+        end
+
+        local count = #tags
+        for child in node:iter_children() do
+            visit(child)
+        end
+        if node_type == "ERROR" and #tags == count then
+            -- Not every parser has a node for the end tags that are left over after the last element
+            for name in vim.treesitter.get_node_text(node, 0):gmatch("</([^%s>]+)") do
+                table.insert(tags, { name = name, is_start = false, is_void = false, pos = { node:start() } })
+            end
+        end
+    end
+
+    local row, col = utils.get_cursor()
+    local root = utils.get_root_for_position(row, col - 1, vim.treesitter.get_parser())
+    if root then
+        visit(root)
+    end
+    return tags
+end
+
+---Get the start tags before a position whose end tag is not before it as well (`step` = -1), or the
+---end tags after it whose start tag is not after it as well (`step` = 1), the nearest one first
+---@param tags nvim-ts-autotag.Tag[]
+---@param first integer Index of the tag next to the position
+---@param step -1|1
+---@return nvim-ts-autotag.Tag[]
+local function get_unpaired_tags(tags, first, step)
+    local unpaired, nested = {}, {}
+    for i = first, step == 1 and #tags or 1, step do
+        local tag = tags[i]
+        if tag.is_start == (step == 1) then
+            if not tag.is_void then
+                table.insert(nested, tag.name)
+            end
+        else
+            local depth = #nested
+            while depth > 0 and nested[depth] ~= tag.name do
+                depth = depth - 1
+            end
+            if depth == 0 then
+                table.insert(unpaired, tag)
+            else
+                for _ = depth, #nested do
+                    table.remove(nested)
+                end
+            end
+        end
+    end
+    return unpaired
+end
+
+---Check if two positions are on the same line or their lines are indented alike
+---@param a integer[]
+---@param b integer[]
+---@return boolean
+local function is_aligned(a, b)
+    local function get_indent(pos)
+        return vim.api.nvim_buf_get_text(0, pos[1], 0, pos[1], pos[2], {})[1]:match("^%s*$")
+    end
+    return a[1] == b[1] or (get_indent(a) ~= nil and get_indent(a) == get_indent(b))
+end
+
+---Find the tag that belongs to a position: the nearest unpaired one, unless it belongs to a tag on
+---the other side of the position
+---@param candidates nvim-ts-autotag.Tag[] Unpaired tags on the side of the wanted tag
+---@param others nvim-ts-autotag.Tag[] Unpaired tags on the other side
+---@param pos integer[]
+---@param name string? Name of the tag at the position
+---@return nvim-ts-autotag.Tag?
+local function find_pair(candidates, others, pos, name)
+    local unpaired, other = {}, {}
+    for _, tag in ipairs(candidates) do
+        unpaired[tag.name] = (unpaired[tag.name] or 0) + 1
+    end
+    for _, tag in ipairs(others) do
+        unpaired[tag.name] = (unpaired[tag.name] or 0) - 1
+        other[tag.name] = other[tag.name] or tag
+    end
+    if name and (unpaired[name] or 0) > 0 then
+        -- The tag at the position has a pair
+        return nil
+    end
+    local nearest
+    for _, tag in ipairs(candidates) do
+        local count = unpaired[tag.name]
+        if count > 0 and not tag.is_void then
+            -- Others can be unpaired as well, e.g. a `<p>` without an end tag
+            if not name or is_aligned(tag.pos, pos) then
+                return tag
+            end
+            nearest = nearest or tag
+            unpaired[tag.name] = count - 1
+        elseif not tag.is_void then
+            if count < 0 or nearest or not is_aligned(tag.pos, pos) then
+                return nearest
+            end
+            -- In a part of a page there can be one tag too many, so only the layout tells them apart
+            local other_pos = other[tag.name].pos
+            return not (is_aligned(tag.pos, other_pos) or is_aligned(pos, other_pos)) and tag or nil
+        end
+    end
+    return nearest
+end
+
 local function check_close_tag(close_slash_tag)
     local ts_tag = get_ts_tag()
     if not ts_tag then
@@ -248,6 +425,32 @@ local function check_close_tag(close_slash_tag)
         return true, tag_name
     end
     return false
+end
+
+---@param ts_tag nvim-ts-autotag.FiletypeConfig.patterns
+---@return string? tag_name Name of the innermost element at the cursor that has no end tag
+local function find_unclosed_element(ts_tag)
+    local inside_text = find_parent_match({
+        target = utils.get_node_at_cursor(-1),
+        pattern = { "quoted_attribute_value", "comment" },
+    })
+    if inside_text then
+        return nil
+    end
+
+    local tags = get_tags(ts_tag)
+    local row, col = utils.get_cursor()
+    local before = 0
+    for i, tag in ipairs(tags) do
+        if tag.pos[1] > row or (tag.pos[1] == row and tag.pos[2] >= col - 2) then
+            break
+        end
+        before = i
+    end
+    local starts = get_unpaired_tags(tags, before, -1)
+    local ends = get_unpaired_tags(tags, before + 1, 1)
+    local tag = find_pair(starts, ends, { row, col - 2 })
+    return tag and tag.name
 end
 
 local function is_cursor_after(regex, offset)
@@ -307,7 +510,14 @@ M.close_slash_tag = function()
             return
         end
         buf_parser:parse(true)
-        local result, tag_name = check_close_tag(true)
+        local ts_tag = get_ts_tag()
+        local result, tag_name
+        if ts_tag and is_paired_by_name(ts_tag) then
+            tag_name = find_unclosed_element(ts_tag)
+            result = tag_name ~= nil
+        else
+            result, tag_name = check_close_tag(true)
+        end
         if result == true and tag_name ~= nil then
             feedkeys(tag_name .. ">")
         end
@@ -335,8 +545,36 @@ local function validate_tag_regex(node, start_regex, end_regex)
     return false
 end
 
+---@param node TSNode
+---@return boolean
+local function has_start_of_tag_in_error(node)
+    for child in node:iter_children() do
+        if child:type() == "ERROR" then
+            if vim.treesitter.get_node_text(child, 0):find("<", 1, true) then
+                return true
+            end
+        elseif has_start_of_tag_in_error(child) then
+            return true
+        end
+    end
+    return false
+end
+
+---While `<foo` is typed in front of `<div class="bar">`, the parser takes both for one tag, but the end
+---tag that follows belongs to the `div`
+---@param node TSNode
+---@return boolean
+local function has_swallowed_tag(node)
+    -- To the TSX parser the next tag looks like type arguments
+    local type_arguments = find_child_match({ target = node, pattern = { "type_arguments" } })
+    if type_arguments and type_arguments:start() ~= node:start() then
+        return true
+    end
+    return has_start_of_tag_in_error(node)
+end
+
 local function validate_start_tag(node)
-    return validate_tag_regex(node, "^%<%w", "%>$")
+    return validate_tag_regex(node, "^%<%w", "%>$") and not has_swallowed_tag(node)
 end
 
 local function validate_close_tag(node)
@@ -456,6 +694,46 @@ local function rename_end_tag()
     end
 end
 
+local function rename_tag_by_name(ts_tag)
+    local name_node = find_tag_node({
+        tag_pattern = ts_tag.start_tag_pattern,
+        name_tag_pattern = ts_tag.start_name_tag_pattern,
+        skip_tag_pattern = ts_tag.skip_tag_pattern,
+    }) or find_tag_node({
+        tag_pattern = ts_tag.end_tag_pattern,
+        name_tag_pattern = ts_tag.end_name_tag_pattern,
+    }) or find_tag_node({
+        tag_pattern = ts_tag.close_tag_pattern,
+        name_tag_pattern = ts_tag.close_name_tag_pattern,
+    })
+    local tag_node = name_node and name_node:parent()
+    if not name_node or not (validate_start_tag(tag_node) or validate_close_tag(tag_node)) then
+        return
+    end
+
+    local tags = get_tags(ts_tag)
+    for i, tag in ipairs(tags) do
+        if tag.name_node and tag.name_node:id() == name_node:id() then
+            if tag.is_void then
+                return
+            end
+            local starts = get_unpaired_tags(tags, i - 1, -1)
+            local ends = get_unpaired_tags(tags, i + 1, 1)
+            local pair
+            if tag.is_start then
+                pair = find_pair(ends, starts, tag.pos, tag.name)
+            else
+                pair = find_pair(starts, ends, tag.pos, tag.name)
+            end
+            local pair_node = pair and pair.name_node
+            if pair_node and (tag.is_start or validate_start_tag(pair_node:parent())) then
+                replace_text_node(pair_node, tag.name)
+            end
+            return
+        end
+    end
+end
+
 M.rename_tag = function()
     -- only rename if the last typed character was a word char
     if is_cursor_after("%w", 0) then
@@ -464,8 +742,13 @@ M.rename_tag = function()
             return
         end
         parser:parse(true)
-        rename_start_tag()
-        rename_end_tag()
+        local ts_tag = get_ts_tag()
+        if ts_tag and is_paired_by_name(ts_tag) then
+            rename_tag_by_name(ts_tag)
+        else
+            rename_start_tag()
+            rename_end_tag()
+        end
     end
 end
 
