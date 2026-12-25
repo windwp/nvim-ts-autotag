@@ -237,6 +237,62 @@ local data = {
         before = [[<div>existing text</|div>]],
         after = [[<div>existing text</|div>]],
     },
+    {
+        name = "27 html close the innermost tag",
+        filetype = "html",
+        linenr = 1,
+        key = [[/]],
+        before = {
+            [[<html>]],
+            [[  <head>]],
+            [[    <title>some content<| ]],
+        },
+        after = {
+            [[<html>]],
+            [[  <head>]],
+            [[    <title>some content</title>|]],
+        },
+    },
+    {
+        name = "28 html close a tag inside of closed tags",
+        filetype = "html",
+        linenr = 1,
+        key = [[/]],
+        before = {
+            [[<body>]],
+            [[  <div>]],
+            [[    <p>text<br><| ]],
+            [[  </div>]],
+            [[</body>]],
+        },
+        after = {
+            [[<body>]],
+            [[  <div>]],
+            [[    <p>text<br></p>|]],
+            [[  </div>]],
+            [[</body>]],
+        },
+    },
+    {
+        name = "29 html not close a tag that has an end tag",
+        filetype = "html",
+        linenr = 1,
+        key = [[/]],
+        before = {
+            [[<body>]],
+            [[  <div>]],
+            [[    <| ]],
+            [[  </div>]],
+            [[</body>]],
+        },
+        after = {
+            [[<body>]],
+            [[  <div>]],
+            [[    </|]],
+            [[  </div>]],
+            [[</body>]],
+        },
+    },
 }
 
 local autotag = require("nvim-ts-autotag")
